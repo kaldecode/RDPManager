@@ -72,6 +72,34 @@ public partial class ConnectionViewModel : ObservableObject
     partial void OnNameChanged(string value) => OnPropertyChanged(nameof(Initials));
     partial void OnHostChanged(string value) => OnPropertyChanged(nameof(Initials));
 
+    public string ScreenText => FullScreen ? "Pełny ekran" : $"Okno {(int)(Width ?? 1600)} × {(int)(Height ?? 900)}";
+    public string MonitorsText => MultiMonitor ? "Wszystkie" : "Jeden";
+    public string ClipboardText => RedirectClipboard ? "Wspólny" : "Wyłączony";
+    public string PortText => ((int)(Port ?? RdpConnection.DefaultPort)).ToString();
+    public string UsernameText => string.IsNullOrWhiteSpace(Username) ? "—" : Username.Trim();
+    public string DomainText => string.IsNullOrWhiteSpace(Domain) ? "—" : Domain.Trim();
+    public string GroupText => string.IsNullOrWhiteSpace(Group) ? "—" : Group.Trim();
+
+    /// <summary>An independent copy for the edit window; changes reach this object only through <see cref="ApplyFrom"/>.</summary>
+    public ConnectionViewModel CreateDraft() => new(ToModel().Clone());
+
+    /// <summary>Takes the values confirmed in the edit window.</summary>
+    public void ApplyFrom(ConnectionViewModel draft)
+    {
+        Name = draft.Name;
+        Host = draft.Host;
+        Port = draft.Port;
+        Username = draft.Username;
+        Domain = draft.Domain;
+        Group = draft.Group;
+        FullScreen = draft.FullScreen;
+        Width = draft.Width;
+        Height = draft.Height;
+        MultiMonitor = draft.MultiMonitor;
+        RedirectClipboard = draft.RedirectClipboard;
+        OnPropertyChanged(string.Empty); // refresh every derived text
+    }
+
     /// <summary>Copies the form values back into the model and returns it.</summary>
     public RdpConnection ToModel()
     {

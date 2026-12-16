@@ -20,7 +20,7 @@ public partial class MainViewModel : ObservableObject
         try
         {
             foreach (var c in _store.Load())
-                Track(new ConnectionViewModel(c));
+                Connections.Add(new ConnectionViewModel(c));
             RebuildTree();
             Status = _launcher.IsAvailable
                 ? $"Klient RDP: {_launcher.ClientName}"
@@ -32,11 +32,14 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>Set by the main window; opens the edit and confirmation windows.</summary>
+    public IDialogService? Dialogs { get; set; }
+
     public ObservableCollection<ConnectionViewModel> Connections { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
-    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(RemoveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(EditCommand), nameof(RemoveCommand))]
     public partial ConnectionViewModel? Selected { get; set; }
 
     [ObservableProperty] public partial string Status { get; set; } = "";
@@ -49,25 +52,24 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty] public partial string SearchText { get; set; } = "";
 
+    [ObservableProperty] public partial bool IsSidebarOpen { get; set; } = true;
+
     public bool HasSelection => Selected is not null;
     public bool HasConnections => Connections.Count > 0;
     public bool IsTreeEmpty => Tree.Count == 0;
 
     partial void OnSelectedNodeChanged(object? value)
     {
-        if (value is ConnectionViewModel c)
-            Selected = c;
-    }
-
-    partial void OnSelectedChanged(ConnectionViewModel? value)
-    {
-        if (!ReferenceEquals(SelectedNode, value) && value is not null)
-            SelectedNode = value;
+        // While the tree is rebuilt the node is briefly null; keep the selection then.
+        if (value is not null || !_rebuilding)
+            Selected = value as ConnectionViewModel;
     }
 
     partial void OnSearchTextChanged(string value) => RebuildTree();
 
-    /// <summary>Rebuilds the grouped list. Called after add, remove, save and when a group name is committed.</summary>
+    private bool _rebuilding;
+
+    /// <summary>Rebuilds the grouped list after add, edit, remove or a search change.</summary>
     public void RebuildTree()
     {
         var filter = SearchText.Trim();
@@ -78,6 +80,7 @@ public partial class MainViewModel : ObservableObject
             .ToList();
 
         var selected = Selected;
+        _rebuilding = true;
         Tree.Clear();
         foreach (var g in visible
                      .Where(c => !string.IsNullOrWhiteSpace(c.Group))
@@ -86,32 +89,25 @@ public partial class MainViewModel : ObservableObject
             Tree.Add(new ConnectionGroupViewModel(g.First().Group!.Trim(), g.ToList()));
         foreach (var c in visible.Where(c => string.IsNullOrWhiteSpace(c.Group)))
             Tree.Add(c);
+        _rebuilding = false;
 
         SelectedNode = selected;
+        Selected = selected;
         OnPropertyChanged(nameof(HasConnections));
         OnPropertyChanged(nameof(IsTreeEmpty));
-    }
-
-    private ConnectionViewModel Track(ConnectionViewModel vm)
-    {
-        vm.PropertyChanged += OnConnectionPropertyChanged;
-        Connections.Add(vm);
-        return vm;
-    }
-
-    // The Group box commits on focus loss, so the list regroups once per edit, not per keystroke.
-    private void OnConnectionPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(ConnectionViewModel.Group))
-            RebuildTree();
     }
 
     private static bool Contains(string? text, string filter)
         => text?.Contains(filter, StringComparison.CurrentCultureIgnoreCase) == true;
 
     [RelayCommand]
-    private void Add()
+    private void ToggleSidebar() => IsSidebarOpen = !IsSidebarOpen;
+
+    [RelayCommand]
+    private async Task Add()
     {
+        if (Dialogs is null) return;
+
         // New connections land in the group that is currently selected, if any.
         var group = SelectedNode switch
         {
@@ -119,36 +115,55 @@ public partial class MainViewModel : ObservableObject
             ConnectionViewModel c => c.Group,
             _ => null,
         };
-        var vm = Track(new ConnectionViewModel(new RdpConnection { Group = group }));
+        var draft = new ConnectionViewModel(new RdpConnection { Group = group });
+        if (!await Dialogs.EditConnectionAsync(draft, isNew: true))
+            return;
+
+        Connections.Add(draft);
         SearchText = "";
-        Selected = vm;
-        RebuildTree();
+        Selected = draft;
+        Save();
     }
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private void Remove()
+    private async Task Edit()
     {
-        if (Selected is null) return;
-        Selected.PropertyChanged -= OnConnectionPropertyChanged;
-        Connections.Remove(Selected);
+        if (Selected is not { } target || Dialogs is null) return;
+
+        var draft = target.CreateDraft();
+        if (!await Dialogs.EditConnectionAsync(draft, isNew: false))
+            return;
+
+        target.ApplyFrom(draft);
+        Save();
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private async Task Remove()
+    {
+        if (Selected is not { } target) return;
+        if (Dialogs is not null && !await Dialogs.ConfirmAsync(
+                "Usuń połączenie", $"Usunąć połączenie „{target.DisplayName}”?", "Usuń"))
+            return;
+
+        Connections.Remove(target);
         Selected = null;
         SelectedNode = null;
         Save();
     }
 
-    [RelayCommand]
     private void Save()
     {
         try
         {
             _store.Save(Connections.Select(c => c.ToModel()));
             Status = $"Zapisano połączenia ({Connections.Count}).";
-            RebuildTree();
         }
         catch (Exception ex)
         {
             Status = $"Błąd zapisu: {ex.Message}";
         }
+        RebuildTree();
     }
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
