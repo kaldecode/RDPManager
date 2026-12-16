@@ -1,0 +1,105 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:RDPManager.App.ViewModels"
+        x:Class="RDPManager.App.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Icon="/Assets/avalonia-logo.ico"
+        Title="RDP Manager"
+        Width="900" Height="560" MinWidth="640" MinHeight="400">
+
+    <DockPanel>
+        <!-- Status bar -->
+        <Border DockPanel.Dock="Bottom" Padding="12,6" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+            <TextBlock Text="{Binding Status}" />
+        </Border>
+
+        <Grid ColumnDefinitions="280,*">
+            <!-- Connection list -->
+            <DockPanel Grid.Column="0" Margin="12">
+                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                    <Button Content="Dodaj" Command="{Binding AddCommand}" />
+                    <Button Content="Usuń" Command="{Binding RemoveCommand}" />
+                </StackPanel>
+                <ListBox ItemsSource="{Binding Connections}"
+                         SelectedItem="{Binding Selected}"
+                         DoubleTapped="OnConnectionDoubleTapped">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ConnectionViewModel">
+                            <StackPanel>
+                                <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Group}" Opacity="0.6" FontSize="12"
+                                           IsVisible="{Binding Group, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+
+            <!-- Editor -->
+            <ScrollViewer Grid.Column="1" Margin="0,12,12,12">
+                <Panel>
+                    <TextBlock Text="Wybierz połączenie albo dodaj nowe."
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6"
+                               IsVisible="{Binding !HasSelection}" />
+
+                    <StackPanel Spacing="10" DataContext="{Binding Selected}"
+                                IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).HasSelection}"
+                                x:DataType="vm:ConnectionViewModel">
+                        <Grid ColumnDefinitions="Auto,12,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                              RowSpacing="10">
+                            <Grid.Styles>
+                                <Style Selector="TextBlock.label">
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                </Style>
+                            </Grid.Styles>
+
+                            <TextBlock Classes="label" Grid.Row="0" Text="Nazwa" />
+                            <TextBox Grid.Row="0" Grid.Column="2" PlaceholderText="np. Serwer plików" Text="{Binding Name}" />
+
+                            <TextBlock Classes="label" Grid.Row="1" Text="Host i port" />
+                            <Grid Grid.Row="1" Grid.Column="2" ColumnDefinitions="*,8,150">
+                                <TextBox Grid.Column="0" PlaceholderText="nazwa lub adres IP" Text="{Binding Host}" />
+                                <NumericUpDown Grid.Column="2" Minimum="1" Maximum="65535" FormatString="0"
+                                               Value="{Binding Port}" />
+                            </Grid>
+
+                            <TextBlock Classes="label" Grid.Row="2" Text="Użytkownik" />
+                            <TextBox Grid.Row="2" Grid.Column="2" Text="{Binding Username}" />
+
+                            <TextBlock Classes="label" Grid.Row="3" Text="Domena" />
+                            <TextBox Grid.Row="3" Grid.Column="2" PlaceholderText="opcjonalnie" Text="{Binding Domain}" />
+
+                            <TextBlock Classes="label" Grid.Row="4" Text="Grupa" />
+                            <TextBox Grid.Row="4" Grid.Column="2" PlaceholderText="opcjonalnie" Text="{Binding Group}" />
+
+                            <TextBlock Classes="label" Grid.Row="5" Text="Ekran" />
+                            <CheckBox Grid.Row="5" Grid.Column="2" Content="Pełny ekran" IsChecked="{Binding FullScreen}" />
+
+                            <TextBlock Classes="label" Grid.Row="6" Text="Rozdzielczość" IsEnabled="{Binding !FullScreen}" />
+                            <Grid Grid.Row="6" Grid.Column="2" ColumnDefinitions="*,8,Auto,8,*" IsEnabled="{Binding !FullScreen}">
+                                <NumericUpDown Grid.Column="0" Minimum="640" Maximum="7680" FormatString="0"
+                                               Value="{Binding Width}" />
+                                <TextBlock Grid.Column="2" Text="×" VerticalAlignment="Center" />
+                                <NumericUpDown Grid.Column="4" Minimum="480" Maximum="4320" FormatString="0"
+                                               Value="{Binding Height}" />
+                            </Grid>
+
+                            <TextBlock Classes="label" Grid.Row="7" Text="Opcje" />
+                            <StackPanel Grid.Row="7" Grid.Column="2" Orientation="Horizontal" Spacing="16">
+                                <CheckBox Content="Wszystkie monitory" IsChecked="{Binding MultiMonitor}" />
+                                <CheckBox Content="Wspólny schowek" IsChecked="{Binding RedirectClipboard}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                            <Button Classes="accent" Content="Połącz"
+                                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ConnectCommand}" />
+                            <Button Content="Zapisz"
+                                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SaveCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Panel>
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
+</Window>
