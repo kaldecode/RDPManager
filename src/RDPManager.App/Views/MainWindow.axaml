@@ -5,101 +5,391 @@
         x:DataType="vm:MainViewModel"
         Icon="/Assets/avalonia-logo.ico"
         Title="RDP Manager"
-        Width="900" Height="560" MinWidth="640" MinHeight="400">
+        Width="1040" Height="680" MinWidth="600" MinHeight="420">
+
+    <Window.KeyBindings>
+        <KeyBinding Gesture="Ctrl+N" Command="{Binding AddCommand}" />
+        <KeyBinding Gesture="Ctrl+E" Command="{Binding EditCommand}" />
+        <KeyBinding Gesture="F2" Command="{Binding EditCommand}" />
+        <KeyBinding Gesture="Ctrl+B" Command="{Binding ToggleSidebarCommand}" />
+        <KeyBinding Gesture="Ctrl+G" Command="{Binding AddGroupCommand}" />
+        <KeyBinding Gesture="Ctrl+J" Command="{Binding ToggleBottomPanelCommand}" />
+    </Window.KeyBindings>
 
     <DockPanel>
-        <!-- Status bar -->
-        <Border DockPanel.Dock="Bottom" Padding="12,6" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
-            <TextBlock Text="{Binding Status}" />
+        <!-- Status bar: last message, badges and the switch for the bottom panel -->
+        <Border DockPanel.Dock="Bottom" Padding="14,3,6,3"
+                Background="{DynamicResource SidebarBrush}"
+                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                <TextBlock Text="{Binding Status}" Classes="status" FontSize="12" VerticalAlignment="Center"
+                           Classes.error="{Binding StatusIsError}" TextTrimming="CharacterEllipsis" />
+
+                <Button Grid.Column="1" Classes="bar" Command="{Binding ShowBottomTabCommand}" CommandParameter="0"
+                        IsVisible="{Binding Activity.HasUnreadErrors}" ToolTip.Tip="Pokaż logi">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Ellipse Width="8" Height="8" Fill="#E5534B" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Activity.UnreadErrorsText}" FontSize="12" />
+                    </StackPanel>
+                </Button>
+
+                <Button Grid.Column="2" Classes="bar" Command="{Binding ShowBottomTabCommand}" CommandParameter="2"
+                        IsVisible="{Binding Activity.HasActiveSessions}" ToolTip.Tip="Pokaż status">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Ellipse Width="8" Height="8" Fill="#3FB950" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Activity.ActiveSessionsText}" FontSize="12" />
+                    </StackPanel>
+                </Button>
+
+                <Button Grid.Column="3" Classes="bar" Command="{Binding ToggleBottomPanelCommand}"
+                        ToolTip.Tip="Logi, historia połączeń i status (Ctrl+J)">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="Logi, historia, status" FontSize="12" VerticalAlignment="Center" />
+                        <PathIcon Width="12" Height="12" IsVisible="{Binding !IsBottomPanelOpen}"
+                                  Data="M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z" />
+                        <PathIcon Width="12" Height="12" IsVisible="{Binding IsBottomPanelOpen}"
+                                  Data="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z" />
+                    </StackPanel>
+                </Button>
+            </Grid>
         </Border>
 
-        <Grid ColumnDefinitions="280,*">
-            <!-- Connection list -->
-            <DockPanel Grid.Column="0" Margin="12">
-                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-                    <Button Content="Dodaj" Command="{Binding AddCommand}" />
-                    <Button Content="Usuń" Command="{Binding RemoveCommand}" />
-                </StackPanel>
-                <ListBox ItemsSource="{Binding Connections}"
-                         SelectedItem="{Binding Selected}"
-                         DoubleTapped="OnConnectionDoubleTapped">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:ConnectionViewModel">
-                            <StackPanel>
-                                <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" />
-                                <TextBlock Text="{Binding Group}" Opacity="0.6" FontSize="12"
-                                           IsVisible="{Binding Group, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </DockPanel>
+        <Grid x:Name="BodyGrid" RowDefinitions="*,Auto,0">
+        <SplitView IsPaneOpen="{Binding IsSidebarOpen}" DisplayMode="Inline" OpenPaneLength="300"
+                   PaneBackground="{DynamicResource SidebarBrush}">
 
-            <!-- Editor -->
-            <ScrollViewer Grid.Column="1" Margin="0,12,12,12">
-                <Panel>
-                    <TextBlock Text="Wybierz połączenie albo dodaj nowe."
-                               HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6"
-                               IsVisible="{Binding !HasSelection}" />
+            <!-- Sidebar: connection list grouped by "Grupa" -->
+            <SplitView.Pane>
+                <DockPanel>
+                    <Border DockPanel.Dock="Right" Width="1" Background="{DynamicResource DividerBrush}" />
 
-                    <StackPanel Spacing="10" DataContext="{Binding Selected}"
-                                IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).HasSelection}"
-                                x:DataType="vm:ConnectionViewModel">
-                        <Grid ColumnDefinitions="Auto,12,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
-                              RowSpacing="10">
-                            <Grid.Styles>
-                                <Style Selector="TextBlock.label">
-                                    <Setter Property="VerticalAlignment" Value="Center" />
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="16,16,12,0">
+                        <TextBlock Text="Połączenia" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Classes="accent" Content="+ Nowe" ToolTip.Tip="Nowe połączenie lub grupa">
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuItem Header="Połączenie…" InputGesture="Ctrl+N" Command="{Binding AddCommand}" />
+                                    <MenuItem Header="Grupa…" InputGesture="Ctrl+G" Command="{Binding AddGroupCommand}" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Grid>
+
+                    <TextBox DockPanel.Dock="Top" Margin="16,12,12,8" PlaceholderText="Szukaj nazwy, hosta lub grupy"
+                             Text="{Binding SearchText}" />
+
+                    <Panel>
+                        <TreeView x:Name="ConnectionTree"
+                                  ItemsSource="{Binding Tree}"
+                                  SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
+                                  Margin="8,0,8,8"
+                                  DoubleTapped="OnConnectionDoubleTapped">
+                            <TreeView.KeyBindings>
+                                <KeyBinding Gesture="Delete" Command="{Binding RemoveCommand}" />
+                            </TreeView.KeyBindings>
+                            <TreeView.Styles>
+                                <Style Selector="TreeViewItem">
+                                    <Setter Property="IsExpanded" Value="True" />
                                 </Style>
-                            </Grid.Styles>
+                            </TreeView.Styles>
+                            <TreeView.DataTemplates>
+                                <TreeDataTemplate DataType="vm:ConnectionGroupViewModel" ItemsSource="{Binding Items}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                        <Border Background="{DynamicResource CardBorderBrush}" CornerRadius="8"
+                                                Padding="7,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding CountText}" FontSize="11" Classes="muted" />
+                                        </Border>
+                                    </StackPanel>
+                                </TreeDataTemplate>
+                                <DataTemplate DataType="vm:ConnectionViewModel">
+                                    <Grid ColumnDefinitions="Auto,10,*" Margin="0,5" Background="Transparent">
+                                        <Border Width="32" Height="32" CornerRadius="16"
+                                                Background="{DynamicResource AvatarBrush}">
+                                            <TextBlock Text="{Binding Initials}" FontSize="12" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource AvatarTextBrush}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Subtitle}" FontSize="12" Classes="muted"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </TreeView.DataTemplates>
+                        </TreeView>
 
-                            <TextBlock Classes="label" Grid.Row="0" Text="Nazwa" />
-                            <TextBox Grid.Row="0" Grid.Column="2" PlaceholderText="np. Serwer plików" Text="{Binding Name}" />
+                        <StackPanel IsVisible="{Binding IsTreeEmpty}" VerticalAlignment="Top" Margin="16,24" Spacing="4">
+                            <TextBlock Text="Brak połączeń." FontWeight="SemiBold"
+                                       IsVisible="{Binding !HasConnections}" />
+                            <TextBlock Text="Kliknij „+ Nowe”, aby utworzyć pierwsze." Classes="muted"
+                                       TextWrapping="Wrap" IsVisible="{Binding !HasConnections}" />
+                            <TextBlock Text="Nic nie pasuje do wyszukiwania." Classes="muted"
+                                       IsVisible="{Binding HasConnections}" />
+                        </StackPanel>
+                    </Panel>
+                </DockPanel>
+            </SplitView.Pane>
 
-                            <TextBlock Classes="label" Grid.Row="1" Text="Host i port" />
-                            <Grid Grid.Row="1" Grid.Column="2" ColumnDefinitions="*,8,150">
-                                <TextBox Grid.Column="0" PlaceholderText="nazwa lub adres IP" Text="{Binding Host}" />
-                                <NumericUpDown Grid.Column="2" Minimum="1" Maximum="65535" FormatString="0"
-                                               Value="{Binding Port}" />
-                            </Grid>
+            <!-- Details of the selected connection -->
+            <DockPanel Background="{DynamicResource ContentBrush}">
+                <Button DockPanel.Dock="Top" HorizontalAlignment="Left" Margin="12,12,0,0" Padding="8"
+                        Background="Transparent" BorderThickness="0"
+                        Command="{Binding ToggleSidebarCommand}" ToolTip.Tip="Pokaż lub ukryj listę (Ctrl+B)">
+                    <PathIcon Width="16" Height="16"
+                              Data="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z" />
+                </Button>
 
-                            <TextBlock Classes="label" Grid.Row="2" Text="Użytkownik" />
-                            <TextBox Grid.Row="2" Grid.Column="2" Text="{Binding Username}" />
-
-                            <TextBlock Classes="label" Grid.Row="3" Text="Domena" />
-                            <TextBox Grid.Row="3" Grid.Column="2" PlaceholderText="opcjonalnie" Text="{Binding Domain}" />
-
-                            <TextBlock Classes="label" Grid.Row="4" Text="Grupa" />
-                            <TextBox Grid.Row="4" Grid.Column="2" PlaceholderText="opcjonalnie" Text="{Binding Group}" />
-
-                            <TextBlock Classes="label" Grid.Row="5" Text="Ekran" />
-                            <CheckBox Grid.Row="5" Grid.Column="2" Content="Pełny ekran" IsChecked="{Binding FullScreen}" />
-
-                            <TextBlock Classes="label" Grid.Row="6" Text="Rozdzielczość" IsEnabled="{Binding !FullScreen}" />
-                            <Grid Grid.Row="6" Grid.Column="2" ColumnDefinitions="*,8,Auto,8,*" IsEnabled="{Binding !FullScreen}">
-                                <NumericUpDown Grid.Column="0" Minimum="640" Maximum="7680" FormatString="0"
-                                               Value="{Binding Width}" />
-                                <TextBlock Grid.Column="2" Text="×" VerticalAlignment="Center" />
-                                <NumericUpDown Grid.Column="4" Minimum="480" Maximum="4320" FormatString="0"
-                                               Value="{Binding Height}" />
-                            </Grid>
-
-                            <TextBlock Classes="label" Grid.Row="7" Text="Opcje" />
-                            <StackPanel Grid.Row="7" Grid.Column="2" Orientation="Horizontal" Spacing="16">
-                                <CheckBox Content="Wszystkie monitory" IsChecked="{Binding MultiMonitor}" />
-                                <CheckBox Content="Wspólny schowek" IsChecked="{Binding RedirectClipboard}" />
+                <Panel>
+                    <!-- A group is selected -->
+                    <StackPanel MaxWidth="720" Margin="32,4,32,32" Spacing="16" VerticalAlignment="Top"
+                                IsVisible="{Binding HasGroupSelection}">
+                        <Grid ColumnDefinitions="Auto,14,*,Auto">
+                            <Border Width="52" Height="52" CornerRadius="10" Background="{DynamicResource AvatarBrush}">
+                                <PathIcon Width="24" Height="24" Foreground="{DynamicResource AvatarTextBrush}"
+                                          Data="M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z" />
+                            </Border>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock Text="{Binding SelectedGroup.Name, FallbackValue=''}" FontSize="22"
+                                           FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding SelectedGroup.Summary, FallbackValue=''}" Classes="muted" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button Content="Zmień nazwę…" Command="{Binding RenameGroupCommand}" />
+                                <Button Content="Usuń grupę" Command="{Binding RemoveGroupCommand}" />
                             </StackPanel>
                         </Grid>
+                        <Border Classes="card">
+                            <StackPanel Spacing="10">
+                                <TextBlock Classes="muted" TextWrapping="Wrap"
+                                           Text="Połączenia przenosisz do grupy w oknie edycji albo z menu pod prawym przyciskiem: Przenieś do grupy. Usunięcie grupy nie usuwa połączeń, tylko wyjmuje je z grupy." />
+                                <Button Classes="accent" Content="+ Nowe połączenie w tej grupie"
+                                        Command="{Binding AddCommand}" HorizontalAlignment="Left" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
 
-                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-                            <Button Classes="accent" Content="Połącz"
-                                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ConnectCommand}" />
-                            <Button Content="Zapisz"
-                                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SaveCommand}" />
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10"
+                                IsVisible="{Binding HasNothingSelected}">
+                        <TextBlock Text="Nie wybrano połączenia" FontSize="18" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="Wybierz połączenie z listy albo dodaj nowe." Classes="muted"
+                                   HorizontalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,6,0,0">
+                            <Button Content="+ Nowa grupa" Command="{Binding AddGroupCommand}" />
+                            <Button Classes="accent" Content="+ Nowe połączenie" Command="{Binding AddCommand}" />
                         </StackPanel>
                     </StackPanel>
+
+                    <ScrollViewer IsVisible="{Binding HasSelection}">
+                        <StackPanel MaxWidth="720" Margin="32,4,32,32" Spacing="16"
+                                    DataContext="{Binding Selected}" x:DataType="vm:ConnectionViewModel">
+
+                            <Grid ColumnDefinitions="Auto,14,*,Auto">
+                                <Border Width="52" Height="52" CornerRadius="26"
+                                        Background="{DynamicResource AvatarBrush}">
+                                    <TextBlock Text="{Binding Initials}" FontSize="18" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AvatarTextBrush}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock Text="{Binding DisplayName}" FontSize="22" FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Subtitle}" Classes="muted"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8"
+                                            VerticalAlignment="Center">
+                                    <Button Content="Edytuj…" ToolTip.Tip="Edytuj połączenie (Ctrl+E)"
+                                            Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).EditCommand}" />
+                                    <Button Classes="accent" Content="Połącz" Padding="22,6"
+                                            Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ConnectCommand}" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Border Classes="card">
+                                <Grid ColumnDefinitions="140,*"
+                                      RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+                                    <Grid.Styles>
+                                        <Style Selector="TextBlock.value">
+                                            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                        </Style>
+                                    </Grid.Styles>
+                                    <TextBlock Classes="label" Grid.Row="0" Text="Host" />
+                                    <TextBlock Classes="value" Grid.Row="0" Grid.Column="1" Text="{Binding Host}" />
+                                    <TextBlock Classes="label" Grid.Row="1" Text="Port" />
+                                    <TextBlock Classes="value" Grid.Row="1" Grid.Column="1" Text="{Binding PortText}" />
+                                    <TextBlock Classes="label" Grid.Row="2" Text="Użytkownik" />
+                                    <TextBlock Classes="value" Grid.Row="2" Grid.Column="1" Text="{Binding UsernameText}" />
+                                    <TextBlock Classes="label" Grid.Row="3" Text="Domena" />
+                                    <TextBlock Classes="value" Grid.Row="3" Grid.Column="1" Text="{Binding DomainText}" />
+                                    <TextBlock Classes="label" Grid.Row="4" Text="Grupa" />
+                                    <TextBlock Classes="value" Grid.Row="4" Grid.Column="1" Text="{Binding GroupText}" />
+                                    <TextBlock Classes="label" Grid.Row="5" Text="Ekran" />
+                                    <TextBlock Classes="value" Grid.Row="5" Grid.Column="1" Text="{Binding ScreenText}" />
+                                    <TextBlock Classes="label" Grid.Row="6" Text="Monitory" />
+                                    <TextBlock Classes="value" Grid.Row="6" Grid.Column="1" Text="{Binding MonitorsText}" />
+                                    <TextBlock Classes="label" Grid.Row="7" Text="Schowek" />
+                                    <TextBlock Classes="value" Grid.Row="7" Grid.Column="1" Text="{Binding ClipboardText}" />
+                                </Grid>
+                            </Border>
+
+                            <TextBlock Classes="muted" FontSize="12" HorizontalAlignment="Center"
+                                       Text="Dwuklik na liście łączy, prawy przycisk otwiera menu z edycją." />
+                        </StackPanel>
+                    </ScrollViewer>
                 </Panel>
-            </ScrollViewer>
+            </DockPanel>
+        </SplitView>
+
+        <GridSplitter Grid.Row="1" Height="4" ResizeDirection="Rows" Background="{DynamicResource DividerBrush}"
+                      IsVisible="{Binding IsBottomPanelOpen}" />
+
+        <!-- Bottom panel -->
+        <Border Grid.Row="2" Background="{DynamicResource SidebarBrush}" IsVisible="{Binding IsBottomPanelOpen}">
+            <Panel>
+                <TabControl SelectedIndex="{Binding BottomTabIndex}" Padding="0" Margin="8,0,8,0">
+                    <!-- Logi -->
+                    <TabItem Header="Logi">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6"
+                                        HorizontalAlignment="Right" Margin="0,0,36,6">
+                                <Button Classes="small" Content="Kopiuj wszystko" Click="OnCopyLogs" />
+                                <Button Classes="small" Content="Wyczyść" Command="{Binding Activity.ClearLogsCommand}" />
+                            </StackPanel>
+                            <Panel>
+                                <TextBlock Text="Brak wpisów." Classes="muted" Margin="8"
+                                           IsVisible="{Binding !Activity.HasLogs}" />
+                                <ListBox ItemsSource="{Binding Activity.Logs}" Classes="log" Background="Transparent">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:LogEntry">
+                                            <Grid ColumnDefinitions="64,58,150,*">
+                                                <TextBlock Text="{Binding TimeText}" Classes="muted" FontSize="12" />
+                                                <TextBlock Grid.Column="1" Text="{Binding LevelText}" FontSize="11"
+                                                           FontWeight="SemiBold" Classes="level"
+                                                           Classes.error="{Binding IsError}"
+                                                           Classes.warning="{Binding IsWarning}" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Source}" Classes="muted"
+                                                           FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                                <SelectableTextBlock Grid.Column="3" Text="{Binding Message}" FontSize="12"
+                                                                     TextWrapping="Wrap" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Panel>
+                        </DockPanel>
+                    </TabItem>
+
+                    <!-- Historia połączeń -->
+                    <TabItem Header="Historia połączeń">
+                        <DockPanel>
+                            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,36,6">
+                                <TextBlock Text="Dwuklik na wpisie łączy ponownie." Classes="muted" FontSize="12"
+                                           VerticalAlignment="Center" Margin="8,0" />
+                                <Button Grid.Column="1" Classes="small" Content="Wyczyść historię"
+                                        Command="{Binding Activity.ClearHistoryCommand}" />
+                            </Grid>
+                            <Grid DockPanel.Dock="Top" ColumnDefinitions="130,*,*,100,150" Margin="12,0,12,4">
+                                <TextBlock Text="Kiedy" Classes="colheader" />
+                                <TextBlock Grid.Column="1" Text="Połączenie" Classes="colheader" />
+                                <TextBlock Grid.Column="2" Text="Użytkownik i adres" Classes="colheader" />
+                                <TextBlock Grid.Column="3" Text="Czas trwania" Classes="colheader" />
+                                <TextBlock Grid.Column="4" Text="Wynik" Classes="colheader" />
+                            </Grid>
+                            <Panel>
+                                <TextBlock Text="Historia jest pusta." Classes="muted" Margin="12,4"
+                                           IsVisible="{Binding !Activity.HasHistory}" />
+                                <ListBox ItemsSource="{Binding Activity.History}" Classes="log" Background="Transparent"
+                                         DoubleTapped="OnHistoryDoubleTapped">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:HistoryItemViewModel">
+                                            <Grid ColumnDefinitions="130,*,*,100,150">
+                                                <TextBlock Text="{Binding WhenText}" FontSize="12" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12"
+                                                           FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Address}" FontSize="12"
+                                                           Classes="muted" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="3" Text="{Binding DurationText}" FontSize="12" />
+                                                <TextBlock Grid.Column="4" Text="{Binding ResultText}" FontSize="12"
+                                                           Classes="result" Classes.error="{Binding IsFailure}"
+                                                           Classes.running="{Binding IsRunning}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Panel>
+                        </DockPanel>
+                    </TabItem>
+
+                    <!-- Status -->
+                    <TabItem Header="Status">
+                        <ScrollViewer>
+                            <Grid ColumnDefinitions="*,24,*" Margin="8,0,8,12">
+                                <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                                      RowSpacing="8">
+                                    <TextBlock Classes="label" Text="Klient RDP" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="#3FB950"
+                                                 IsVisible="{Binding IsClientAvailable}" />
+                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="#E5534B"
+                                                 IsVisible="{Binding !IsClientAvailable}" />
+                                        <TextBlock Text="{Binding ClientText}" />
+                                    </StackPanel>
+                                    <TextBlock Classes="label" Grid.Row="1" Text="Ścieżka klienta" />
+                                    <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ClientPathText}"
+                                                         TextWrapping="Wrap" />
+                                    <TextBlock Classes="label" Grid.Row="2" Text="System" />
+                                    <SelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SystemText}"
+                                                         TextWrapping="Wrap" />
+                                    <TextBlock Classes="label" Grid.Row="3" Text="Wersja aplikacji" />
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding AppVersionText}" />
+                                    <TextBlock Classes="label" Grid.Row="4" Text="Połączenia" />
+                                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding CountsText}" />
+                                    <TextBlock Classes="label" Grid.Row="5" Text="Plik połączeń" />
+                                    <SelectableTextBlock Grid.Row="5" Grid.Column="1" Text="{Binding ConnectionsFileText}"
+                                                         TextWrapping="Wrap" />
+                                    <TextBlock Classes="label" Grid.Row="6" Text="Plik historii" />
+                                    <SelectableTextBlock Grid.Row="6" Grid.Column="1" Text="{Binding HistoryFileText}"
+                                                         TextWrapping="Wrap" />
+                                </Grid>
+
+                                <StackPanel Grid.Column="2" Spacing="8">
+                                    <TextBlock Text="{Binding Activity.ActiveSessionsText}" FontWeight="SemiBold" />
+                                    <ItemsControl ItemsSource="{Binding Activity.ActiveSessions}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:ActiveSessionViewModel">
+                                                <Grid ColumnDefinitions="Auto,8,*,Auto" Margin="0,2">
+                                                    <Ellipse Width="8" Height="8" Fill="#3FB950" VerticalAlignment="Center" />
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding Address}" Classes="muted" FontSize="12" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="3" HorizontalAlignment="Right">
+                                                        <TextBlock Text="{Binding StartedText}" FontSize="12"
+                                                                   HorizontalAlignment="Right" />
+                                                        <TextBlock Text="{Binding PidText}" Classes="muted" FontSize="12"
+                                                                   HorizontalAlignment="Right" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Grid>
+                        </ScrollViewer>
+                    </TabItem>
+                </TabControl>
+
+                <Button Classes="bar" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0"
+                        Command="{Binding ToggleBottomPanelCommand}" ToolTip.Tip="Zwiń panel (Ctrl+J)">
+                    <PathIcon Width="12" Height="12"
+                              Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" />
+                </Button>
+            </Panel>
+        </Border>
         </Grid>
     </DockPanel>
 </Window>

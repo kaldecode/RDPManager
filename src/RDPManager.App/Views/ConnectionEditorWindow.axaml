@@ -1,0 +1,105 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:RDPManager.App.ViewModels"
+        x:Class="RDPManager.App.Views.ConnectionEditorWindow"
+        x:DataType="vm:ConnectionViewModel"
+        Icon="/Assets/avalonia-logo.ico"
+        Width="640" SizeToContent="Height" MinWidth="520"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource ContentBrush}">
+
+    <DockPanel>
+        <!-- Footer -->
+        <Border DockPanel.Dock="Bottom" Padding="24,14"
+                Background="{DynamicResource SidebarBrush}"
+                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="ErrorText" Foreground="#E5534B" VerticalAlignment="Center"
+                           TextWrapping="Wrap" IsVisible="False" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Anuluj" IsCancel="True" Click="OnCancel" />
+                    <Button Classes="accent" Content="Zapisz" IsDefault="True" Padding="20,5" Click="OnSave" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <ScrollViewer MaxHeight="720">
+            <StackPanel Margin="24,20,24,24" Spacing="14">
+                <TextBlock x:Name="HeaderText" FontSize="20" FontWeight="SemiBold" />
+
+                <!-- Connection -->
+                <Border Classes="card">
+                    <StackPanel>
+                        <TextBlock Classes="section" Text="Połączenie" />
+                        <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
+                            <TextBlock Classes="label" Text="Nazwa" />
+                            <TextBox x:Name="NameBox" Grid.Column="1" PlaceholderText="np. Serwer plików"
+                                     Text="{Binding Name}" />
+
+                            <TextBlock Classes="label" Grid.Row="1" Text="Host" />
+                            <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,12,Auto,8,150">
+                                <TextBox PlaceholderText="nazwa lub adres IP" Text="{Binding Host}" />
+                                <TextBlock Grid.Column="2" Classes="label" Text="Port" />
+                                <NumericUpDown Grid.Column="4" Minimum="1" Maximum="65535" FormatString="0"
+                                               Value="{Binding Port}" />
+                            </Grid>
+
+                            <TextBlock Classes="label" Grid.Row="2" Text="Grupa" />
+                            <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,8,Auto">
+                                <ComboBox x:Name="GroupBox" HorizontalAlignment="Stretch" />
+                                <Button Grid.Column="2" Content="Nowa grupa…" Click="OnNewGroup" />
+                            </Grid>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Credentials -->
+                <Border Classes="card">
+                    <StackPanel>
+                        <TextBlock Classes="section" Text="Logowanie" />
+                        <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
+                            <TextBlock Classes="label" Text="Użytkownik" />
+                            <TextBox Grid.Column="1" PlaceholderText="np. jkowalski" Text="{Binding Username}" />
+
+                            <TextBlock Classes="label" Grid.Row="1" Text="Domena" />
+                            <TextBox Grid.Row="1" Grid.Column="1" PlaceholderText="opcjonalnie, np. FIRMA"
+                                     Text="{Binding Domain}" />
+
+                            <TextBlock Grid.Row="2" Grid.Column="1" Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                       Text="Hasło nie jest zapisywane, klient RDP zapyta o nie przy łączeniu." />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Display and local resources -->
+                <Border Classes="card">
+                    <StackPanel>
+                        <TextBlock Classes="section" Text="Wyświetlanie i zasoby" />
+                        <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="12">
+                            <TextBlock Classes="label" Text="Tryb" />
+                            <CheckBox Grid.Column="1" Content="Pełny ekran" IsChecked="{Binding FullScreen}" />
+
+                            <TextBlock Classes="label" Grid.Row="1" Text="Rozdzielczość" />
+                            <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="10"
+                                        IsEnabled="{Binding !FullScreen}">
+                                <NumericUpDown Width="140" Minimum="640" Maximum="7680" FormatString="0"
+                                               Value="{Binding Width}" />
+                                <TextBlock Text="×" VerticalAlignment="Center" Classes="muted" />
+                                <NumericUpDown Width="140" Minimum="480" Maximum="4320" FormatString="0"
+                                               Value="{Binding Height}" />
+                            </StackPanel>
+
+                            <TextBlock Classes="label" Grid.Row="2" Text="Monitory" />
+                            <CheckBox Grid.Row="2" Grid.Column="1" Content="Użyj wszystkich monitorów"
+                                      IsChecked="{Binding MultiMonitor}" />
+
+                            <TextBlock Classes="label" Grid.Row="3" Text="Schowek" />
+                            <CheckBox Grid.Row="3" Grid.Column="1" Content="Wspólny schowek z sesją zdalną"
+                                      IsChecked="{Binding RedirectClipboard}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

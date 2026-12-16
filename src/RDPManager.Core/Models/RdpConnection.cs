@@ -26,4 +26,7 @@ public sealed class RdpConnection
     public string Address => Port == DefaultPort ? Host : $"{Host}:{Port}";
 
     public string DisplayName => string.IsNullOrWhiteSpace(Name) ? Address : Name;
+
+    /// <summary>A copy with the same <see cref="Id"/>, used as a draft in the edit window.</summary>
+    public RdpConnection Clone() => (RdpConnection)MemberwiseClone();
 }

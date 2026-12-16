@@ -20,7 +20,8 @@ public partial class App : Application
             {
                 DataContext = new MainViewModel(
                     ConnectionStore.CreateDefault(),
-                    RdpLauncherFactory.CreateForCurrentPlatform()),
+                    RdpLauncherFactory.CreateForCurrentPlatform(),
+                    HistoryStore.CreateDefault()),
             };
         }
 

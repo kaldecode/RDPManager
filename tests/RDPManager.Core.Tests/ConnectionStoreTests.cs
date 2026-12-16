@@ -38,4 +38,26 @@ public sealed class ConnectionStoreTests : IDisposable
         Assert.True(loaded.FullScreen);
         Assert.False(File.Exists(store.FilePath + ".tmp"));
     }
+
+    [Fact]
+    public void SaveThenLoadLibrary_KeepsEmptyGroups()
+    {
+        var store = new ConnectionStore(Path.Combine(_dir, "connections.json"));
+
+        store.Save([new RdpConnection { Host = "a", Group = "biuro" }], ["Dom", "Biuro"]);
+        var library = store.LoadLibrary();
+
+        Assert.Equal(["Biuro", "Dom"], library.Groups);
+        Assert.Single(library.Connections);
+    }
+
+    [Fact]
+    public void LoadLibrary_ReadsFilesWithoutGroupList()
+    {
+        var path = Path.Combine(_dir, "connections.json");
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(path, """{"Connections":[{"Host":"a","Group":"Biuro"}]}""");
+
+        Assert.Equal(["Biuro"], new ConnectionStore(path).LoadLibrary().Groups);
+    }
 }

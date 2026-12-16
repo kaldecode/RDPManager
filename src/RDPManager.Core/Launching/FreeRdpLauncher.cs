@@ -22,16 +22,24 @@ public sealed class FreeRdpLauncher : IRdpLauncher
 
     public bool IsAvailable => _clientPath is not null;
 
-    public void Launch(RdpConnection connection)
+    public string? ClientPath => _clientPath;
+
+    public RdpSession Launch(RdpConnection connection, Action<RdpSession>? subscribe = null)
     {
         if (_clientPath is null)
             throw new InvalidOperationException(
                 "Nie znaleziono klienta FreeRDP. Zainstaluj pakiet freerdp3-sdl, freerdp3-x11 albo freerdp2-x11.");
 
-        var psi = new ProcessStartInfo(_clientPath) { UseShellExecute = false };
+        // FreeRDP logs to the console; capture it for the Logi tab.
+        var psi = new ProcessStartInfo(_clientPath)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
         foreach (var arg in BuildArguments(connection))
             psi.ArgumentList.Add(arg);
-        Process.Start(psi);
+        return RdpSession.Start(connection, psi, subscribe);
     }
 
     public static IReadOnlyList<string> BuildArguments(RdpConnection c)
