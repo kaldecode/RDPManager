@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
 using RDPManager.Core.Launching;
 using RDPManager.Core.Models;
@@ -12,10 +13,11 @@ public partial class MainViewModel : ObservableObject
     private readonly ConnectionStore _store;
     private readonly IRdpLauncher _launcher;
 
-    public MainViewModel(ConnectionStore store, IRdpLauncher launcher)
+    public MainViewModel(ConnectionStore store, IRdpLauncher launcher, HistoryStore history)
     {
         _store = store;
         _launcher = launcher;
+        Activity = new ActivityViewModel(history);
 
         try
         {
@@ -24,13 +26,15 @@ public partial class MainViewModel : ObservableObject
                 Connections.Add(new ConnectionViewModel(c));
             _groups.AddRange(library.Groups);
             RebuildTree();
-            Status = _launcher.IsAvailable
-                ? $"Klient RDP: {_launcher.ClientName}"
-                : $"Nie znaleziono klienta RDP ({_launcher.ClientName}).";
+            Report($"Wczytano połączenia: {Connections.Count}, grupy: {Groups.Count}.");
+            if (_launcher.IsAvailable)
+                Report($"Klient RDP: {_launcher.ClientName} ({_launcher.ClientPath})");
+            else
+                Report($"Nie znaleziono klienta RDP ({_launcher.ClientName}). {ClientPathText}", LogLevel.Warning);
         }
         catch (Exception ex)
         {
-            Status = $"Nie udało się wczytać połączeń: {ex.Message}";
+            Report($"Nie udało się wczytać połączeń: {ex.Message}", LogLevel.Error);
         }
     }
 
@@ -51,6 +55,54 @@ public partial class MainViewModel : ObservableObject
     public partial ConnectionViewModel? Selected { get; set; }
 
     [ObservableProperty] public partial string Status { get; set; } = "";
+    [ObservableProperty] public partial bool StatusIsError { get; set; }
+
+    public ActivityViewModel Activity { get; }
+
+    [ObservableProperty] public partial bool IsBottomPanelOpen { get; set; }
+
+    /// <summary>0 = Logi, 1 = Historia połączeń, 2 = Status.</summary>
+    [ObservableProperty] public partial int BottomTabIndex { get; set; }
+
+    partial void OnIsBottomPanelOpenChanged(bool value)
+    {
+        if (value && BottomTabIndex == 0) Activity.UnreadErrors = 0;
+    }
+
+    partial void OnBottomTabIndexChanged(int value)
+    {
+        if (value == 0 && IsBottomPanelOpen) Activity.UnreadErrors = 0;
+    }
+
+    [RelayCommand]
+    private void ToggleBottomPanel() => IsBottomPanelOpen = !IsBottomPanelOpen;
+
+    [RelayCommand]
+    private void ShowBottomTab(int index)
+    {
+        BottomTabIndex = index;
+        IsBottomPanelOpen = true;
+    }
+
+    /// <summary>Shows <paramref name="message"/> in the status bar and adds it to the log.</summary>
+    private void Report(string message, LogLevel level = LogLevel.Info, string source = "Aplikacja")
+    {
+        Status = message;
+        StatusIsError = level == LogLevel.Error;
+        Activity.Log(level, source, message);
+    }
+
+    // ---- Status tab ----
+    public string ClientText => _launcher.IsAvailable ? _launcher.ClientName : $"{_launcher.ClientName} – nie znaleziono";
+    public string ClientPathText => _launcher.ClientPath ?? (OperatingSystem.IsWindows()
+        ? "Brak mstsc.exe w katalogu systemowym."
+        : "Zainstaluj freerdp3-sdl (zalecane), freerdp3-x11 albo freerdp2-x11.");
+    public bool IsClientAvailable => _launcher.IsAvailable;
+    public string SystemText => System.Runtime.InteropServices.RuntimeInformation.OSDescription;
+    public string AppVersionText => $"{typeof(MainViewModel).Assembly.GetName().Version?.ToString(3)} (.NET {Environment.Version})";
+    public string ConnectionsFileText => _store.FilePath;
+    public string HistoryFileText => Activity.HistoryFilePath;
+    public string CountsText => $"Połączenia: {Connections.Count}, grupy: {Groups.Count}";
 
     /// <summary>Groups (sorted) followed by ungrouped connections, filtered by <see cref="SearchText"/>.</summary>
     public ObservableCollection<object> Tree { get; } = [];
@@ -196,7 +248,7 @@ public partial class MainViewModel : ObservableObject
         SelectedNode = null;
         Save();
         SelectedNode = Tree.OfType<ConnectionGroupViewModel>().FirstOrDefault(g => g.Name == name);
-        Status = $"Utworzono grupę „{name}”.";
+        Report($"Utworzono grupę „{name}”.");
     }
 
     private bool CanEditGroup(ConnectionGroupViewModel? group) => (group ?? SelectedGroup) is not null;
@@ -217,7 +269,7 @@ public partial class MainViewModel : ObservableObject
         SelectedNode = null;
         Save();
         SelectedNode = Tree.OfType<ConnectionGroupViewModel>().FirstOrDefault(g => g.Name == name);
-        Status = $"Zmieniono nazwę grupy na „{name}”.";
+        Report($"Zmieniono nazwę grupy na „{name}”.");
     }
 
     [RelayCommand(CanExecute = nameof(CanEditGroup))]
@@ -238,7 +290,7 @@ public partial class MainViewModel : ObservableObject
         Selected = null;
         SelectedNode = null;
         Save();
-        Status = $"Usunięto grupę „{group.Name}”.";
+        Report($"Usunięto grupę „{group.Name}”.");
     }
 
     /// <summary>Moves a connection to <paramref name="group"/>, or out of any group when it is null.</summary>
@@ -247,9 +299,9 @@ public partial class MainViewModel : ObservableObject
         connection.Group = group;
         Selected = connection;
         Save();
-        Status = group is null
+        Report(group is null
             ? $"„{connection.DisplayName}” jest teraz bez grupy."
-            : $"Przeniesiono „{connection.DisplayName}” do grupy „{group}”.";
+            : $"Przeniesiono „{connection.DisplayName}” do grupy „{group}”.");
     }
 
     private void Save()
@@ -257,11 +309,12 @@ public partial class MainViewModel : ObservableObject
         try
         {
             _store.Save(Connections.Select(c => c.ToModel()), _groups);
-            Status = $"Zapisano połączenia ({Connections.Count}).";
+            Report($"Zapisano połączenia ({Connections.Count}).");
+            OnPropertyChanged(nameof(CountsText));
         }
         catch (Exception ex)
         {
-            Status = $"Błąd zapisu: {ex.Message}";
+            Report($"Błąd zapisu: {ex.Message}", LogLevel.Error);
         }
         RebuildTree();
     }
@@ -273,18 +326,68 @@ public partial class MainViewModel : ObservableObject
         var connection = Selected.ToModel();
         if (string.IsNullOrWhiteSpace(connection.Host))
         {
-            Status = "Podaj adres hosta.";
+            Report("Podaj adres hosta.", LogLevel.Warning);
             return;
         }
 
+        var entry = new HistoryEntry
+        {
+            StartedAt = DateTimeOffset.Now,
+            ConnectionId = connection.Id,
+            Name = connection.DisplayName,
+            Address = connection.Address,
+            Username = string.IsNullOrWhiteSpace(connection.Domain) || string.IsNullOrWhiteSpace(connection.Username)
+                ? connection.Username
+                : $"{connection.Domain}\\{connection.Username}",
+            Client = _launcher.ClientName,
+        };
+        var source = connection.DisplayName;
         try
         {
-            _launcher.Launch(connection);
-            Status = $"Łączenie z {connection.DisplayName}…";
+            var session = _launcher.Launch(connection, s =>
+            {
+                // Process events come on a background thread.
+                s.Output += (_, line, isError) => Dispatcher.UIThread.Post(() =>
+                    Activity.Log(ClassifyClientLine(line, isError), source, line));
+                s.Exited += (_, code) => Dispatcher.UIThread.Post(() =>
+                {
+                    Activity.SessionEnded(s, code);
+                    if (code is null or 0)
+                        Report($"Sesja z {source} zakończona.", source: source);
+                    else
+                        Report($"Sesja z {source} zakończona z kodem {code}. Szczegóły w zakładce Logi.", LogLevel.Error, source);
+                });
+            });
+            Activity.SessionStarted(session, Activity.AddHistory(entry, running: true));
+            Report($"Łączenie z {source} ({_launcher.ClientName}, PID {session.ProcessId})…", source: source);
         }
         catch (Exception ex)
         {
-            Status = $"Nie udało się połączyć: {ex.Message}";
+            entry.EndedAt = entry.StartedAt;
+            entry.Error = ex.Message;
+            Activity.AddHistory(entry, running: false);
+            Report($"Nie udało się połączyć z {source}: {ex.Message}", LogLevel.Error, source);
         }
+    }
+
+    // FreeRDP prefixes its log lines with [INFO], [WARN] or [ERROR].
+    private static LogLevel ClassifyClientLine(string line, bool isError)
+        => line.Contains("[ERROR]") || line.Contains("[FATAL]") ? LogLevel.Error
+            : line.Contains("[WARN]") ? LogLevel.Warning
+            : line.Contains("[INFO]") || line.Contains("[DEBUG]") || !isError ? LogLevel.Info
+            : LogLevel.Warning;
+
+    /// <summary>Connects again to the connection a history row points at.</summary>
+    public void Reconnect(HistoryItemViewModel item)
+    {
+        var target = Connections.FirstOrDefault(c => c.Model.Id == item.Entry.ConnectionId);
+        if (target is null)
+        {
+            Report($"Połączenie „{item.Name}” już nie istnieje.", LogLevel.Warning);
+            return;
+        }
+        Selected = target;
+        SelectedNode = target;
+        Connect();
     }
 }

@@ -10,9 +10,11 @@ public sealed class MstscLauncher : IRdpLauncher
 
     public string ClientName => "mstsc";
 
+    public string? ClientPath => IsAvailable ? MstscPath : null;
+
     public bool IsAvailable => OperatingSystem.IsWindows() && File.Exists(MstscPath);
 
-    public void Launch(RdpConnection connection)
+    public RdpSession Launch(RdpConnection connection, Action<RdpSession>? subscribe = null)
     {
         var dir = Path.Combine(Path.GetTempPath(), "RDPManager");
         Directory.CreateDirectory(dir);
@@ -21,6 +23,6 @@ public sealed class MstscLauncher : IRdpLauncher
 
         var psi = new ProcessStartInfo(MstscPath) { UseShellExecute = false };
         psi.ArgumentList.Add(rdpFile);
-        Process.Start(psi);
+        return RdpSession.Start(connection, psi, subscribe);
     }
 }

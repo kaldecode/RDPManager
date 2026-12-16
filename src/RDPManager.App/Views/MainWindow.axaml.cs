@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using RDPManager.App.ViewModels;
 
@@ -15,11 +16,49 @@ public partial class MainWindow : Window, IDialogService
         ConnectionTree.ContextRequested += OnTreeContextRequested;
     }
 
+    private const double DefaultPanelHeight = 240;
+    private double _panelHeight = DefaultPanelHeight;
+
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
         if (DataContext is MainViewModel vm)
+        {
             vm.Dialogs = this;
+            vm.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(MainViewModel.IsBottomPanelOpen))
+                    UpdateBottomPanel(vm.IsBottomPanelOpen);
+            };
+        }
+    }
+
+    // The panel row is sized here (not bound) so the splitter can resize it and we remember the height.
+    private void UpdateBottomPanel(bool open)
+    {
+        var row = BodyGrid.RowDefinitions[2];
+        if (open)
+        {
+            var max = Math.Max(120, BodyGrid.Bounds.Height - 160);
+            row.Height = new GridLength(Math.Min(_panelHeight, max), GridUnitType.Pixel);
+        }
+        else
+        {
+            if (row.ActualHeight > 60) _panelHeight = row.ActualHeight;
+            row.Height = new GridLength(0, GridUnitType.Pixel);
+        }
+    }
+
+    private async void OnCopyLogs(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel vm && Clipboard is { } clipboard)
+            await clipboard.SetTextAsync(vm.Activity.LogsAsText());
+    }
+
+    private void OnHistoryDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (DataContext is MainViewModel vm && (e.Source as Control)?.DataContext is HistoryItemViewModel item)
+            vm.Reconnect(item);
     }
 
     public async Task<bool> EditConnectionAsync(ConnectionViewModel draft, bool isNew, IReadOnlyList<string> groups)
