@@ -45,8 +45,10 @@
                             </Grid>
 
                             <TextBlock Classes="label" Grid.Row="2" Text="Grupa" />
-                            <TextBox Grid.Row="2" Grid.Column="1" PlaceholderText="opcjonalnie, np. Biuro"
-                                     Text="{Binding Group}" />
+                            <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,8,Auto">
+                                <ComboBox x:Name="GroupBox" HorizontalAlignment="Stretch" />
+                                <Button Grid.Column="2" Content="Nowa grupa…" Click="OnNewGroup" />
+                            </Grid>
                         </Grid>
                     </StackPanel>
                 </Border>

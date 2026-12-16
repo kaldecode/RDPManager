@@ -12,6 +12,7 @@
         <KeyBinding Gesture="Ctrl+E" Command="{Binding EditCommand}" />
         <KeyBinding Gesture="F2" Command="{Binding EditCommand}" />
         <KeyBinding Gesture="Ctrl+B" Command="{Binding ToggleSidebarCommand}" />
+        <KeyBinding Gesture="Ctrl+G" Command="{Binding AddGroupCommand}" />
     </Window.KeyBindings>
 
     <DockPanel>
@@ -32,8 +33,14 @@
 
                     <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="16,16,12,0">
                         <TextBlock Text="Połączenia" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Classes="accent" Content="+ Nowe" Command="{Binding AddCommand}"
-                                ToolTip.Tip="Nowe połączenie (Ctrl+N)" />
+                        <Button Grid.Column="1" Classes="accent" Content="+ Nowe" ToolTip.Tip="Nowe połączenie lub grupa">
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuItem Header="Połączenie…" InputGesture="Ctrl+N" Command="{Binding AddCommand}" />
+                                    <MenuItem Header="Grupa…" InputGesture="Ctrl+G" Command="{Binding AddGroupCommand}" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
                     </Grid>
 
                     <TextBox DockPanel.Dock="Top" Margin="16,12,12,8" PlaceholderText="Szukaj nazwy, hosta lub grupy"
@@ -45,19 +52,9 @@
                                   SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
                                   Margin="8,0,8,8"
                                   DoubleTapped="OnConnectionDoubleTapped">
-                            <TreeView.ContextMenu>
-                                <ContextMenu>
-                                    <MenuItem Header="Połącz" Command="{Binding ConnectCommand}"
-                                              IsVisible="{Binding HasSelection}" />
-                                    <MenuItem Header="Edytuj…" Command="{Binding EditCommand}" InputGesture="Ctrl+E"
-                                              IsVisible="{Binding HasSelection}" />
-                                    <MenuItem Header="Usuń" Command="{Binding RemoveCommand}"
-                                              IsVisible="{Binding HasSelection}" />
-                                    <Separator IsVisible="{Binding HasSelection}" />
-                                    <MenuItem Header="Nowe połączenie…" Command="{Binding AddCommand}"
-                                              InputGesture="Ctrl+N" />
-                                </ContextMenu>
-                            </TreeView.ContextMenu>
+                            <TreeView.KeyBindings>
+                                <KeyBinding Gesture="Delete" Command="{Binding RemoveCommand}" />
+                            </TreeView.KeyBindings>
                             <TreeView.Styles>
                                 <Style Selector="TreeViewItem">
                                     <Setter Property="IsExpanded" Value="True" />
@@ -114,14 +111,44 @@
                 </Button>
 
                 <Panel>
+                    <!-- A group is selected -->
+                    <StackPanel MaxWidth="720" Margin="32,4,32,32" Spacing="16" VerticalAlignment="Top"
+                                IsVisible="{Binding HasGroupSelection}">
+                        <Grid ColumnDefinitions="Auto,14,*,Auto">
+                            <Border Width="52" Height="52" CornerRadius="10" Background="{DynamicResource AvatarBrush}">
+                                <PathIcon Width="24" Height="24" Foreground="{DynamicResource AvatarTextBrush}"
+                                          Data="M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z" />
+                            </Border>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock Text="{Binding SelectedGroup.Name, FallbackValue=''}" FontSize="22"
+                                           FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding SelectedGroup.Summary, FallbackValue=''}" Classes="muted" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button Content="Zmień nazwę…" Command="{Binding RenameGroupCommand}" />
+                                <Button Content="Usuń grupę" Command="{Binding RemoveGroupCommand}" />
+                            </StackPanel>
+                        </Grid>
+                        <Border Classes="card">
+                            <StackPanel Spacing="10">
+                                <TextBlock Classes="muted" TextWrapping="Wrap"
+                                           Text="Połączenia przenosisz do grupy w oknie edycji albo z menu pod prawym przyciskiem: Przenieś do grupy. Usunięcie grupy nie usuwa połączeń, tylko wyjmuje je z grupy." />
+                                <Button Classes="accent" Content="+ Nowe połączenie w tej grupie"
+                                        Command="{Binding AddCommand}" HorizontalAlignment="Left" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10"
-                                IsVisible="{Binding !HasSelection}">
+                                IsVisible="{Binding HasNothingSelected}">
                         <TextBlock Text="Nie wybrano połączenia" FontSize="18" FontWeight="SemiBold"
                                    HorizontalAlignment="Center" />
                         <TextBlock Text="Wybierz połączenie z listy albo dodaj nowe." Classes="muted"
                                    HorizontalAlignment="Center" />
-                        <Button Classes="accent" Content="+ Nowe połączenie" Command="{Binding AddCommand}"
-                                HorizontalAlignment="Center" Margin="0,6,0,0" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,6,0,0">
+                            <Button Content="+ Nowa grupa" Command="{Binding AddGroupCommand}" />
+                            <Button Classes="accent" Content="+ Nowe połączenie" Command="{Binding AddCommand}" />
+                        </StackPanel>
                     </StackPanel>
 
                     <ScrollViewer IsVisible="{Binding HasSelection}">

@@ -19,8 +19,10 @@ public partial class MainViewModel : ObservableObject
 
         try
         {
-            foreach (var c in _store.Load())
+            var library = _store.LoadLibrary();
+            foreach (var c in library.Connections)
                 Connections.Add(new ConnectionViewModel(c));
+            _groups.AddRange(library.Groups);
             RebuildTree();
             Status = _launcher.IsAvailable
                 ? $"Klient RDP: {_launcher.ClientName}"
@@ -37,8 +39,14 @@ public partial class MainViewModel : ObservableObject
 
     public ObservableCollection<ConnectionViewModel> Connections { get; } = [];
 
+    // Group names, including empty groups. Groups used by connections are merged in on save.
+    private readonly List<string> _groups = [];
+
+    /// <summary>All group names, sorted.</summary>
+    public IReadOnlyList<string> Groups => ConnectionGroups.Collect(_groups, Connections.Select(c => c.ToModel()));
+
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection))]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(HasNothingSelected))]
     [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(EditCommand), nameof(RemoveCommand))]
     public partial ConnectionViewModel? Selected { get; set; }
 
@@ -48,7 +56,14 @@ public partial class MainViewModel : ObservableObject
     public ObservableCollection<object> Tree { get; } = [];
 
     /// <summary>The node selected in the tree: a connection or a group header.</summary>
-    [ObservableProperty] public partial object? SelectedNode { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedGroup), nameof(HasGroupSelection))]
+    [NotifyCanExecuteChangedFor(nameof(RenameGroupCommand), nameof(RemoveGroupCommand))]
+    public partial object? SelectedNode { get; set; }
+
+    public ConnectionGroupViewModel? SelectedGroup => SelectedNode as ConnectionGroupViewModel;
+    public bool HasGroupSelection => SelectedGroup is not null;
+    public bool HasNothingSelected => !HasSelection && !HasGroupSelection;
 
     [ObservableProperty] public partial string SearchText { get; set; } = "";
 
@@ -60,6 +75,7 @@ public partial class MainViewModel : ObservableObject
 
     partial void OnSelectedNodeChanged(object? value)
     {
+        OnPropertyChanged(nameof(HasNothingSelected));
         // While the tree is rebuilt the node is briefly null; keep the selection then.
         if (value is not null || !_rebuilding)
             Selected = value as ConnectionViewModel;
@@ -80,19 +96,34 @@ public partial class MainViewModel : ObservableObject
             .ToList();
 
         var selected = Selected;
+        var selectedGroup = SelectedGroup?.Name;
         _rebuilding = true;
         Tree.Clear();
-        foreach (var g in visible
-                     .Where(c => !string.IsNullOrWhiteSpace(c.Group))
-                     .GroupBy(c => c.Group!.Trim(), StringComparer.CurrentCultureIgnoreCase)
-                     .OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase))
-            Tree.Add(new ConnectionGroupViewModel(g.First().Group!.Trim(), g.ToList()));
+        ConnectionGroupViewModel? groupNode = null;
+        foreach (var name in Groups)
+        {
+            var items = visible.Where(c => ConnectionGroups.Comparer.Equals(c.Group?.Trim(), name)).ToList();
+            // While searching, show a group only if something in it (or its name) matches.
+            if (filter.Length > 0 && items.Count == 0 && !Contains(name, filter))
+                continue;
+            var node = new ConnectionGroupViewModel(name, items);
+            if (ConnectionGroups.Comparer.Equals(name, selectedGroup))
+                groupNode = node;
+            Tree.Add(node);
+        }
         foreach (var c in visible.Where(c => string.IsNullOrWhiteSpace(c.Group)))
             Tree.Add(c);
         _rebuilding = false;
 
-        SelectedNode = selected;
-        Selected = selected;
+        if (groupNode is not null && selected is null)
+        {
+            SelectedNode = groupNode;
+        }
+        else
+        {
+            SelectedNode = selected;
+            Selected = selected;
+        }
         OnPropertyChanged(nameof(HasConnections));
         OnPropertyChanged(nameof(IsTreeEmpty));
     }
@@ -116,7 +147,7 @@ public partial class MainViewModel : ObservableObject
             _ => null,
         };
         var draft = new ConnectionViewModel(new RdpConnection { Group = group });
-        if (!await Dialogs.EditConnectionAsync(draft, isNew: true))
+        if (!await Dialogs.EditConnectionAsync(draft, isNew: true, Groups))
             return;
 
         Connections.Add(draft);
@@ -131,7 +162,7 @@ public partial class MainViewModel : ObservableObject
         if (Selected is not { } target || Dialogs is null) return;
 
         var draft = target.CreateDraft();
-        if (!await Dialogs.EditConnectionAsync(draft, isNew: false))
+        if (!await Dialogs.EditConnectionAsync(draft, isNew: false, Groups))
             return;
 
         target.ApplyFrom(draft);
@@ -152,11 +183,80 @@ public partial class MainViewModel : ObservableObject
         Save();
     }
 
+    [RelayCommand]
+    private async Task AddGroup()
+    {
+        if (Dialogs is null) return;
+        var name = await Dialogs.AskGroupNameAsync("Nowa grupa", null, Groups);
+        if (name is null) return;
+
+        _groups.Add(name);
+        SearchText = "";
+        Selected = null;
+        SelectedNode = null;
+        Save();
+        SelectedNode = Tree.OfType<ConnectionGroupViewModel>().FirstOrDefault(g => g.Name == name);
+        Status = $"Utworzono grupę „{name}”.";
+    }
+
+    private bool CanEditGroup(ConnectionGroupViewModel? group) => (group ?? SelectedGroup) is not null;
+
+    [RelayCommand(CanExecute = nameof(CanEditGroup))]
+    private async Task RenameGroup(ConnectionGroupViewModel? group)
+    {
+        group ??= SelectedGroup;
+        if (group is null || Dialogs is null) return;
+        var name = await Dialogs.AskGroupNameAsync("Zmień nazwę grupy", group.Name, Groups);
+        if (name is null || name == group.Name) return;
+
+        _groups.RemoveAll(g => ConnectionGroups.Comparer.Equals(g, group.Name));
+        _groups.Add(name);
+        foreach (var c in Connections.Where(c => ConnectionGroups.Comparer.Equals(c.Group?.Trim(), group.Name)))
+            c.Group = name;
+        Selected = null;
+        SelectedNode = null;
+        Save();
+        SelectedNode = Tree.OfType<ConnectionGroupViewModel>().FirstOrDefault(g => g.Name == name);
+        Status = $"Zmieniono nazwę grupy na „{name}”.";
+    }
+
+    [RelayCommand(CanExecute = nameof(CanEditGroup))]
+    private async Task RemoveGroup(ConnectionGroupViewModel? group)
+    {
+        group ??= SelectedGroup;
+        if (group is null) return;
+        var members = Connections.Where(c => ConnectionGroups.Comparer.Equals(c.Group?.Trim(), group.Name)).ToList();
+        var message = members.Count == 0
+            ? $"Usunąć pustą grupę „{group.Name}”?"
+            : $"Usunąć grupę „{group.Name}”? Połączenia z tej grupy ({members.Count}) nie zostaną usunięte, trafią na listę bez grupy.";
+        if (Dialogs is not null && !await Dialogs.ConfirmAsync("Usuń grupę", message, "Usuń grupę"))
+            return;
+
+        _groups.RemoveAll(g => ConnectionGroups.Comparer.Equals(g, group.Name));
+        foreach (var c in members)
+            c.Group = null;
+        Selected = null;
+        SelectedNode = null;
+        Save();
+        Status = $"Usunięto grupę „{group.Name}”.";
+    }
+
+    /// <summary>Moves a connection to <paramref name="group"/>, or out of any group when it is null.</summary>
+    public void MoveToGroup(ConnectionViewModel connection, string? group)
+    {
+        connection.Group = group;
+        Selected = connection;
+        Save();
+        Status = group is null
+            ? $"„{connection.DisplayName}” jest teraz bez grupy."
+            : $"Przeniesiono „{connection.DisplayName}” do grupy „{group}”.";
+    }
+
     private void Save()
     {
         try
         {
-            _store.Save(Connections.Select(c => c.ToModel()));
+            _store.Save(Connections.Select(c => c.ToModel()), _groups);
             Status = $"Zapisano połączenia ({Connections.Count}).";
         }
         catch (Exception ex)

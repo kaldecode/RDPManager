@@ -22,25 +22,34 @@ public sealed class ConnectionStore
 
     public static ConnectionStore CreateDefault() => new(DefaultFilePath);
 
-    public IReadOnlyList<RdpConnection> Load()
+    public IReadOnlyList<RdpConnection> Load() => LoadLibrary().Connections;
+
+    /// <summary>Connections plus the group list, which also keeps groups that have no connections yet.</summary>
+    public ConnectionLibrary LoadLibrary()
     {
         if (!File.Exists(FilePath))
-            return [];
+            return new([], []);
 
         using var stream = File.OpenRead(FilePath);
         var file = JsonSerializer.Deserialize<StoreFile>(stream, JsonOptions);
-        return file?.Connections ?? [];
+        var connections = file?.Connections ?? [];
+        return new(connections, ConnectionGroups.Collect(file?.Groups ?? [], connections));
     }
 
-    public void Save(IEnumerable<RdpConnection> connections)
+    public void Save(IEnumerable<RdpConnection> connections, IEnumerable<string>? groups = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(FilePath))!);
 
         // Write to a temp file first so a crash mid-write can't wipe the list.
+        var list = connections.ToList();
         var tempPath = FilePath + ".tmp";
         using (var stream = File.Create(tempPath))
         {
-            JsonSerializer.Serialize(stream, new StoreFile { Connections = connections.ToList() }, JsonOptions);
+            JsonSerializer.Serialize(stream, new StoreFile
+            {
+                Groups = ConnectionGroups.Collect(groups ?? [], list).ToList(),
+                Connections = list,
+            }, JsonOptions);
         }
         File.Move(tempPath, FilePath, overwrite: true);
     }
@@ -48,6 +57,7 @@ public sealed class ConnectionStore
     private sealed class StoreFile
     {
         public int Version { get; set; } = 1;
+        public List<string> Groups { get; set; } = [];
         public List<RdpConnection> Connections { get; set; } = [];
     }
 }
