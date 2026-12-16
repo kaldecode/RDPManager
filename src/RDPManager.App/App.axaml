@@ -2,7 +2,57 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="RDPManager.App.App"
              RequestedThemeVariant="Default">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="SidebarBrush" Color="#1B1B1D" />
+                    <SolidColorBrush x:Key="ContentBrush" Color="#232326" />
+                    <SolidColorBrush x:Key="CardBrush" Color="#2B2B2F" />
+                    <SolidColorBrush x:Key="CardBorderBrush" Color="#38383D" />
+                    <SolidColorBrush x:Key="DividerBrush" Color="#333338" />
+                    <SolidColorBrush x:Key="AvatarBrush" Color="#2F4A57" />
+                    <SolidColorBrush x:Key="AvatarTextBrush" Color="#9FD8EE" />
+                    <SolidColorBrush x:Key="MutedTextBrush" Color="#9A9AA2" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="SidebarBrush" Color="#F1F1F4" />
+                    <SolidColorBrush x:Key="ContentBrush" Color="#FAFAFB" />
+                    <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="CardBorderBrush" Color="#E2E2E7" />
+                    <SolidColorBrush x:Key="DividerBrush" Color="#E2E2E7" />
+                    <SolidColorBrush x:Key="AvatarBrush" Color="#D7EEF7" />
+                    <SolidColorBrush x:Key="AvatarTextBrush" Color="#155E7A" />
+                    <SolidColorBrush x:Key="MutedTextBrush" Color="#6B6B73" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+
     <Application.Styles>
         <Fluent2Theme />
+
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="20,16,20,20" />
+        </Style>
+        <Style Selector="TextBlock.section">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,14" />
+        </Style>
+        <Style Selector="TextBlock.label">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="PlaceholderForeground" Value="{DynamicResource MutedTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+        </Style>
     </Application.Styles>
 </Application>

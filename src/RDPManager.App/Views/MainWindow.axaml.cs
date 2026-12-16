@@ -10,7 +10,7 @@ public partial class MainWindow : Window
 
     private void OnConnectionDoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (DataContext is MainViewModel vm && vm.ConnectCommand.CanExecute(null))
+        if (DataContext is MainViewModel { SelectedNode: ConnectionViewModel } vm && vm.ConnectCommand.CanExecute(null))
             vm.ConnectCommand.Execute(null);
     }
 }

@@ -5,101 +5,207 @@
         x:DataType="vm:MainViewModel"
         Icon="/Assets/avalonia-logo.ico"
         Title="RDP Manager"
-        Width="900" Height="560" MinWidth="640" MinHeight="400">
+        Width="1040" Height="680" MinWidth="760" MinHeight="480">
+
+    <Window.KeyBindings>
+        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
+        <KeyBinding Gesture="Ctrl+N" Command="{Binding AddCommand}" />
+    </Window.KeyBindings>
 
     <DockPanel>
         <!-- Status bar -->
-        <Border DockPanel.Dock="Bottom" Padding="12,6" Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
-            <TextBlock Text="{Binding Status}" />
+        <Border DockPanel.Dock="Bottom" Padding="14,6"
+                Background="{DynamicResource SidebarBrush}"
+                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
+            <TextBlock Text="{Binding Status}" Classes="muted" FontSize="12" />
         </Border>
 
-        <Grid ColumnDefinitions="280,*">
-            <!-- Connection list -->
-            <DockPanel Grid.Column="0" Margin="12">
-                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-                    <Button Content="Dodaj" Command="{Binding AddCommand}" />
-                    <Button Content="Usuń" Command="{Binding RemoveCommand}" />
-                </StackPanel>
-                <ListBox ItemsSource="{Binding Connections}"
-                         SelectedItem="{Binding Selected}"
-                         DoubleTapped="OnConnectionDoubleTapped">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:ConnectionViewModel">
-                            <StackPanel>
-                                <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" />
-                                <TextBlock Text="{Binding Group}" Opacity="0.6" FontSize="12"
-                                           IsVisible="{Binding Group, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
+        <Grid ColumnDefinitions="300,Auto,*">
+            <!-- Sidebar: connection list grouped by "Grupa" -->
+            <DockPanel Grid.Column="0" Background="{DynamicResource SidebarBrush}">
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="16,16,12,0">
+                    <TextBlock Text="Połączenia" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                        <Button Content="Usuń" Command="{Binding RemoveCommand}"
+                                ToolTip.Tip="Usuń zaznaczone połączenie" />
+                        <Button Classes="accent" Content="+ Dodaj" Command="{Binding AddCommand}"
+                                ToolTip.Tip="Nowe połączenie (Ctrl+N)" />
+                    </StackPanel>
+                </Grid>
+
+                <TextBox DockPanel.Dock="Top" Margin="16,12,12,8" PlaceholderText="Szukaj nazwy, hosta lub grupy"
+                         Text="{Binding SearchText}" />
+
+                <Panel>
+                    <TreeView ItemsSource="{Binding Tree}"
+                              SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
+                              Margin="8,0,8,8"
+                              DoubleTapped="OnConnectionDoubleTapped">
+                        <TreeView.Styles>
+                            <Style Selector="TreeViewItem">
+                                <Setter Property="IsExpanded" Value="True" />
+                            </Style>
+                        </TreeView.Styles>
+                        <TreeView.DataTemplates>
+                            <TreeDataTemplate DataType="vm:ConnectionGroupViewModel" ItemsSource="{Binding Items}">
+                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                    <Border Background="{DynamicResource CardBorderBrush}" CornerRadius="8" Padding="7,0"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding CountText}" FontSize="11" Classes="muted" />
+                                    </Border>
+                                </StackPanel>
+                            </TreeDataTemplate>
+                            <DataTemplate DataType="vm:ConnectionViewModel">
+                                <Grid ColumnDefinitions="Auto,10,*" Margin="0,5">
+                                    <Border Width="32" Height="32" CornerRadius="16"
+                                            Background="{DynamicResource AvatarBrush}">
+                                        <TextBlock Text="{Binding Initials}" FontSize="12" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource AvatarTextBrush}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Subtitle}" FontSize="12" Classes="muted"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </TreeView.DataTemplates>
+                    </TreeView>
+
+                    <StackPanel IsVisible="{Binding IsTreeEmpty}" VerticalAlignment="Top" Margin="16,24" Spacing="4">
+                        <TextBlock Text="Brak połączeń." FontWeight="SemiBold"
+                                   IsVisible="{Binding !HasConnections}" />
+                        <TextBlock Text="Kliknij „+ Dodaj”, aby utworzyć pierwsze." Classes="muted" TextWrapping="Wrap"
+                                   IsVisible="{Binding !HasConnections}" />
+                        <TextBlock Text="Nic nie pasuje do wyszukiwania." Classes="muted"
+                                   IsVisible="{Binding HasConnections}" />
+                    </StackPanel>
+                </Panel>
             </DockPanel>
 
+            <Border Grid.Column="1" Width="1" Background="{DynamicResource DividerBrush}" />
+
             <!-- Editor -->
-            <ScrollViewer Grid.Column="1" Margin="0,12,12,12">
-                <Panel>
-                    <TextBlock Text="Wybierz połączenie albo dodaj nowe."
-                               HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6"
-                               IsVisible="{Binding !HasSelection}" />
+            <Panel Grid.Column="2" Background="{DynamicResource ContentBrush}">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10"
+                            IsVisible="{Binding !HasSelection}">
+                    <TextBlock Text="Nie wybrano połączenia" FontSize="18" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="Wybierz połączenie z listy albo dodaj nowe." Classes="muted"
+                               HorizontalAlignment="Center" />
+                    <Button Classes="accent" Content="+ Dodaj połączenie" Command="{Binding AddCommand}"
+                            HorizontalAlignment="Center" Margin="0,6,0,0" />
+                </StackPanel>
 
-                    <StackPanel Spacing="10" DataContext="{Binding Selected}"
-                                IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).HasSelection}"
-                                x:DataType="vm:ConnectionViewModel">
-                        <Grid ColumnDefinitions="Auto,12,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
-                              RowSpacing="10">
-                            <Grid.Styles>
-                                <Style Selector="TextBlock.label">
-                                    <Setter Property="VerticalAlignment" Value="Center" />
-                                </Style>
-                            </Grid.Styles>
+                <ScrollViewer IsVisible="{Binding HasSelection}">
+                    <StackPanel MaxWidth="760" Margin="32,24,32,32" Spacing="16"
+                                DataContext="{Binding Selected}" x:DataType="vm:ConnectionViewModel">
 
-                            <TextBlock Classes="label" Grid.Row="0" Text="Nazwa" />
-                            <TextBox Grid.Row="0" Grid.Column="2" PlaceholderText="np. Serwer plików" Text="{Binding Name}" />
-
-                            <TextBlock Classes="label" Grid.Row="1" Text="Host i port" />
-                            <Grid Grid.Row="1" Grid.Column="2" ColumnDefinitions="*,8,150">
-                                <TextBox Grid.Column="0" PlaceholderText="nazwa lub adres IP" Text="{Binding Host}" />
-                                <NumericUpDown Grid.Column="2" Minimum="1" Maximum="65535" FormatString="0"
-                                               Value="{Binding Port}" />
-                            </Grid>
-
-                            <TextBlock Classes="label" Grid.Row="2" Text="Użytkownik" />
-                            <TextBox Grid.Row="2" Grid.Column="2" Text="{Binding Username}" />
-
-                            <TextBlock Classes="label" Grid.Row="3" Text="Domena" />
-                            <TextBox Grid.Row="3" Grid.Column="2" PlaceholderText="opcjonalnie" Text="{Binding Domain}" />
-
-                            <TextBlock Classes="label" Grid.Row="4" Text="Grupa" />
-                            <TextBox Grid.Row="4" Grid.Column="2" PlaceholderText="opcjonalnie" Text="{Binding Group}" />
-
-                            <TextBlock Classes="label" Grid.Row="5" Text="Ekran" />
-                            <CheckBox Grid.Row="5" Grid.Column="2" Content="Pełny ekran" IsChecked="{Binding FullScreen}" />
-
-                            <TextBlock Classes="label" Grid.Row="6" Text="Rozdzielczość" IsEnabled="{Binding !FullScreen}" />
-                            <Grid Grid.Row="6" Grid.Column="2" ColumnDefinitions="*,8,Auto,8,*" IsEnabled="{Binding !FullScreen}">
-                                <NumericUpDown Grid.Column="0" Minimum="640" Maximum="7680" FormatString="0"
-                                               Value="{Binding Width}" />
-                                <TextBlock Grid.Column="2" Text="×" VerticalAlignment="Center" />
-                                <NumericUpDown Grid.Column="4" Minimum="480" Maximum="4320" FormatString="0"
-                                               Value="{Binding Height}" />
-                            </Grid>
-
-                            <TextBlock Classes="label" Grid.Row="7" Text="Opcje" />
-                            <StackPanel Grid.Row="7" Grid.Column="2" Orientation="Horizontal" Spacing="16">
-                                <CheckBox Content="Wszystkie monitory" IsChecked="{Binding MultiMonitor}" />
-                                <CheckBox Content="Wspólny schowek" IsChecked="{Binding RedirectClipboard}" />
+                        <!-- Header: who we connect to + actions -->
+                        <Grid ColumnDefinitions="Auto,14,*,Auto" Margin="0,0,0,4">
+                            <Border Width="48" Height="48" CornerRadius="24" Background="{DynamicResource AvatarBrush}">
+                                <TextBlock Text="{Binding Initials}" FontSize="17" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AvatarTextBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock Text="{Binding DisplayName}" FontSize="22" FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Subtitle}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button Content="Zapisz" ToolTip.Tip="Zapisz zmiany (Ctrl+S)"
+                                        Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SaveCommand}" />
+                                <Button Classes="accent" Content="Połącz" Padding="20,5"
+                                        Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ConnectCommand}" />
                             </StackPanel>
                         </Grid>
 
-                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-                            <Button Classes="accent" Content="Połącz"
-                                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ConnectCommand}" />
-                            <Button Content="Zapisz"
-                                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SaveCommand}" />
-                        </StackPanel>
+                        <!-- Connection -->
+                        <Border Classes="card">
+                            <StackPanel>
+                                <TextBlock Classes="section" Text="Połączenie" />
+                                <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
+                                    <TextBlock Classes="label" Text="Nazwa" />
+                                    <TextBox Grid.Column="1" PlaceholderText="np. Serwer plików" Text="{Binding Name}" />
+
+                                    <TextBlock Classes="label" Grid.Row="1" Text="Host" />
+                                    <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,12,Auto,8,130">
+                                        <TextBox PlaceholderText="nazwa lub adres IP" Text="{Binding Host}" />
+                                        <TextBlock Grid.Column="2" Classes="label" Text="Port" />
+                                        <NumericUpDown Grid.Column="4" Minimum="1" Maximum="65535" FormatString="0"
+                                                       Value="{Binding Port}" />
+                                    </Grid>
+
+                                    <TextBlock Classes="label" Grid.Row="2" Text="Grupa" />
+                                    <TextBox Grid.Row="2" Grid.Column="1" PlaceholderText="opcjonalnie, np. Biuro"
+                                             Text="{Binding Group, UpdateSourceTrigger=LostFocus}" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Credentials -->
+                        <Border Classes="card">
+                            <StackPanel>
+                                <TextBlock Classes="section" Text="Logowanie" />
+                                <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
+                                    <TextBlock Classes="label" Text="Użytkownik" />
+                                    <TextBox Grid.Column="1" PlaceholderText="np. jkowalski" Text="{Binding Username}" />
+
+                                    <TextBlock Classes="label" Grid.Row="1" Text="Domena" />
+                                    <TextBox Grid.Row="1" Grid.Column="1" PlaceholderText="opcjonalnie, np. FIRMA"
+                                             Text="{Binding Domain}" />
+
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Classes="muted" FontSize="12"
+                                               TextWrapping="Wrap"
+                                               Text="Hasło nie jest zapisywane, klient RDP zapyta o nie przy łączeniu." />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Display -->
+                        <Border Classes="card">
+                            <StackPanel>
+                                <TextBlock Classes="section" Text="Wyświetlanie" />
+                                <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
+                                    <TextBlock Classes="label" Text="Tryb" />
+                                    <CheckBox Grid.Column="1" Content="Pełny ekran" IsChecked="{Binding FullScreen}" />
+
+                                    <TextBlock Classes="label" Grid.Row="1" Text="Rozdzielczość" />
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="10"
+                                                IsEnabled="{Binding !FullScreen}">
+                                        <NumericUpDown Width="130" Minimum="640" Maximum="7680" FormatString="0"
+                                                       Value="{Binding Width}" />
+                                        <TextBlock Text="×" VerticalAlignment="Center" Classes="muted" />
+                                        <NumericUpDown Width="130" Minimum="480" Maximum="4320" FormatString="0"
+                                                       Value="{Binding Height}" />
+                                        <TextBlock Text="pikseli" VerticalAlignment="Center" Classes="muted" />
+                                    </StackPanel>
+
+                                    <TextBlock Classes="label" Grid.Row="2" Text="Monitory" />
+                                    <CheckBox Grid.Row="2" Grid.Column="1" Content="Użyj wszystkich monitorów"
+                                              IsChecked="{Binding MultiMonitor}" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Local resources -->
+                        <Border Classes="card">
+                            <StackPanel>
+                                <TextBlock Classes="section" Text="Zasoby lokalne" />
+                                <Grid ColumnDefinitions="130,*">
+                                    <TextBlock Classes="label" Text="Schowek" />
+                                    <CheckBox Grid.Column="1" Content="Wspólny schowek z sesją zdalną"
+                                              IsChecked="{Binding RedirectClipboard}" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
-                </Panel>
-            </ScrollViewer>
+                </ScrollViewer>
+            </Panel>
         </Grid>
     </DockPanel>
 </Window>
